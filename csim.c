@@ -49,7 +49,7 @@ static void usage(const char *prog)
 }
 
 /*
- * TODO: Simulate one data access at addr.
+ * DONE: Simulate one data access at addr.
  * Extract the set index and tag, then update the cache state and counters
  * for a hit, a miss, or a miss with an LRU eviction. An eviction also counts
  * as a miss. Handle s == 0 and s + b == 64 without shifting by 64 bits.
@@ -58,8 +58,56 @@ static void usage(const char *prog)
  */
 static void access_cache(uint64_t addr)
 {
-    (void)addr;
-    (void)tick;
+    uint64_t set_index;
+    uint64_t tag;
+    line_t *set;
+    line_t *empty = NULL;
+    line_t *victim = NULL;
+    int i;
+
+    if (s == 0)
+        set_index = 0;
+    else
+        set_index = (addr >> b) & (((uint64_t)1 << s) - 1);
+
+    if (s + b == 64)
+        tag = 0;
+    else
+        tag = addr >> (s + b);
+
+    set = cache + (size_t)set_index * (size_t)E;
+    tick++;
+
+    for (i = 0; i < E; i++) {
+        if (set[i].valid && set[i].tag == tag) {
+            hits++;
+            set[i].last_used = tick;
+            if (verbose)
+                printf(" hit");
+            return;
+        }
+        if (!set[i].valid && empty == NULL)
+            empty = &set[i];
+        if (set[i].valid &&
+            (victim == NULL || set[i].last_used < victim->last_used))
+            victim = &set[i];
+    }
+
+    misses++;
+    if (empty != NULL) {
+        empty->valid = 1;
+        empty->tag = tag;
+        empty->last_used = tick;
+        if (verbose)
+            printf(" miss");
+        return;
+    }
+
+    evictions++;
+    victim->tag = tag;
+    victim->last_used = tick;
+    if (verbose)
+        printf(" miss eviction");
 }
 
 /* replay - run every data access in the trace through the cache */
